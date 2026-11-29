@@ -3,3 +3,4 @@ target
 pnpm-lock.yaml
 src-tauri/gen
 assets-src
+demo/
