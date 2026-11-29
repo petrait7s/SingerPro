@@ -1,6 +1,8 @@
 // Preview-only backend used by the single-file HTML preview. It is NOT part of the shipped app:
 // it is imported only when the build sets VITE_DEMO=1. All figures below are made-up sample data.
 import perms from "./perms.json";
+import { Banknote } from "lucide-react";
+import { NAV } from "../shell/nav";
 
 const D = (n: number) => {
   const d = new Date();
@@ -991,7 +993,90 @@ const H: Record<string, (a: Record<string, unknown>) => unknown> = {
   },
 };
 
+
+// ---- interactive sample flows (in memory only) ----
+type SaleInLike = {
+  mode: string; customer_id: string | null; items: { variant_id: string; qty: number; discount: number; serial_ids: string[] }[];
+  payments: { amount: number }[];
+  installment?: { markup_bp: number | null; count: number; frequency: string; first_due_date: string; fees: { label: string; amount: number }[] } | null;
+};
+const variantBy = (id: string) => {
+  for (const p of P) for (const v of p.v) if (v.id === id) return { p, v: v as V };
+  throw { code: "not_found", message: "variant" };
+};
+const unit = (mode: string, v: V) => (mode === "wholesale" ? v.wholesale : mode === "installment" ? (v.inst ?? v.retail) : v.retail);
+function priceSale(si: SaleInLike) {
+  const lines = si.items.map((i) => {
+    const { v } = variantBy(i.variant_id);
+    const u = unit(si.mode, v);
+    return { variant_id: i.variant_id, unit_price: u, discount: i.discount, tax: 0, line_total: u * i.qty - i.discount, gross: u * i.qty, cash: v.retail * i.qty - i.discount };
+  });
+  const subtotal = lines.reduce((s, l) => s + l.gross, 0);
+  const discount_total = lines.reduce((s, l) => s + l.discount, 0);
+  return { subtotal, discount_total, tax_total: 0, grand_total: subtotal - discount_total, lines, cash: lines.reduce((s, l) => s + l.cash, 0) };
+}
+function plan(si: SaleInLike) {
+  const pr = priceSale(si), t = si.installment!;
+  const down = si.payments.reduce((s, p) => s + p.amount, 0);
+  const principal = pr.grand_total - down;
+  const markup = Math.round((principal * (t.markup_bp ?? 0)) / 10000);
+  const fees = t.fees.reduce((s, f) => s + f.amount, 0);
+  const total = principal + markup + fees;
+  const base = Math.floor(total / t.count);
+  const schedule: [string, number][] = Array.from({ length: t.count }, (_, i) => {
+    const d = new Date(t.first_due_date);
+    d.setMonth(d.getMonth() + (t.frequency === "monthly" ? i : 0));
+    if (t.frequency === "weekly") d.setTime(new Date(t.first_due_date).getTime() + i * 7 * 86400000);
+    return [d.toISOString().slice(0, 10), i === t.count - 1 ? total - base * (t.count - 1) : base];
+  });
+  return { cash_price: pr.cash, price_total: pr.grand_total, down_payment: down, principal, markup_bp: t.markup_bp ?? 0, markup, fees_total: fees, total_payable: total, schedule };
+}
+const schedules = new Map<string, { id: string; seq: number; due_date: string; amount: number; paid: number }[]>();
+const seed = (id: string, due: number[], paidN: number) =>
+  schedules.set(id, due.map((d, i) => ({ id: `${id}i${i}`, seq: i + 1, due_date: D(d), amount: 1125000, paid: i < paidN ? 1125000 : 0 })));
+seed("a1", [-30, -14, 16, 46], 1);
+seed("a2", [-60, -30, 0, 30], 2);
+let nextSale = 15, nextAgr = 3, nextRct = 40;
+H.sale_preview = (a) => {
+  const r = priceSale(a.sale as SaleInLike);
+  return { subtotal: r.subtotal, discount_total: r.discount_total, tax_total: 0, grand_total: r.grand_total, lines: r.lines.map((l) => ({ variant_id: l.variant_id, unit_price: l.unit_price, discount: l.discount, tax: 0, line_total: l.line_total })) };
+};
+H.installment_preview = (a) => plan(a.sale as SaleInLike);
+H.sale_serials = (a) => Array.from({ length: 3 }, (_, i) => ({ id: `${a.variantId}-sn${i}`, serial_no: `SN-${String(a.variantId).toUpperCase()}-${100 + i}` }));
+H.sale_create = (a) => {
+  const si = a.sale as SaleInLike, pr = priceSale(si), paid = si.payments.reduce((s, p) => s + p.amount, 0);
+  const cust = customers.find((c) => c.id === si.customer_id);
+  const row = sale(nextSale, "INV-" + String(nextSale++ + 0).padStart(6, "0"), si.mode, cust?.id ?? null, cust?.name ?? null, pr.grand_total, paid, 0);
+  sales.unshift(row);
+  si.items.forEach((i) => { variantBy(i.variant_id).v.avail -= i.qty; });
+  if (si.mode === "installment" && si.installment && cust) {
+    const pl = plan(si), id = "a" + nextAgr, n = "INS-" + String(nextAgr++).padStart(6, "0");
+    schedules.set(id, pl.schedule.map(([d, amt], i) => ({ id: id + "i" + i, seq: i + 1, due_date: d, amount: amt, paid: 0 })));
+    agreements.unshift({ ...agrRow(id, n, cust.id, cust.name, 0, 0, pl.total_payable), sale_number: row.number, down_payment: pl.down_payment, total_payable: pl.total_payable, collected: 0, next_due_date: pl.schedule[0]![0], next_due_amount: pl.schedule[0]![1], installment_count: si.installment.count });
+  }
+  return { id: row.id, number: row.number, grand_total: row.grand_total, paid, due: row.due, receipts: ["RCT-" + String(nextRct++).padStart(6, "0")] };
+};
+const baseAgreementGet = H.agreement_get!;
+H.agreement_get = (a) => {
+  const sc = schedules.get(String(a.agreementId));
+  if (!sc) return baseAgreementGet(a);
+  const ag = agreements.find((x) => x.id === a.agreementId)!;
+  const items = sc.map((x) => ({ ...x, late_fee: 0, superseded: false, effective: x.amount, remaining: x.amount - x.paid, status: x.paid >= x.amount ? "paid" : x.due_date < D(0) ? "overdue" : x.paid > 0 ? "partial" : "pending", days_overdue: x.paid < x.amount && x.due_date < D(0) ? Math.round((Date.parse(D(0)) - Date.parse(x.due_date)) / 86400000) : 0 }));
+  const total = sc.reduce((s, x) => s + x.amount, 0);
+  return { ...(baseAgreementGet(a) as object), agreement: ag, items, principal: total, first_due_date: sc[0]!.due_date, price_total: total + ag.down_payment, cash_price: total + ag.down_payment, collections: [], followups: [] };
+};
+H.installment_collect = (a) => {
+  const c = a.collect as { agreement_id: string; amount: number };
+  const sc = schedules.get(c.agreement_id), ag = agreements.find((x) => x.id === c.agreement_id);
+  if (!sc || !ag) throw { code: "demo", message: "Collect on the agreement you just created, or create a new installment sale in POS." };
+  let left = c.amount;
+  for (const x of sc) { const take = Math.min(left, x.amount - x.paid); x.paid += take; left -= take; }
+  ag.collected += c.amount - left; ag.outstanding -= c.amount - left;
+  return { receipt: "RCT-" + String(nextRct++).padStart(6, "0"), allocations: [], outstanding: ag.outstanding };
+};
+
 export function installDemoBackend() {
+  NAV.push({ id: "loans", label: "Loans", icon: Banknote, group: "Finance", phase: "P6", summary: "Bank and personal loans taken by the shop (preview).", anyOf: [] });
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
     invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
       if (cmd.startsWith("plugin:")) return null;

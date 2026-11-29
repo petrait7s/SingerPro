@@ -34,6 +34,7 @@ export type PageId =
   | "expenses"
   | "accounts"
   | "reports"
+  | "loans"
   | "staff"
   | "settings";
 

@@ -114,7 +114,8 @@ th.num {
   main [class*="grid-cols-"] {
     grid-template-columns: minmax(0, 1fr) !important;
   }
-  main [data-testid="kpis"] [class*="grid-cols-"] {
+  main [data-testid="kpis"] [class*="grid-cols-"],
+  main [data-testid="loan-kpis"] {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
   main table {
