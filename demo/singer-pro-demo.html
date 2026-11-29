@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Singer Pro — Interactive Demo</title>
+<style>
+:root{--navy:#0f2a43;--navy2:#17395a;--teal:#0e9488;--mint:#d9f3ef;--ink:#1e293b;--ink2:#64748b;--line:#e2e8f0;--bg:#f4f7fa;--surf:#fff;--danger:#b91c1c;--warn:#b45309}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.demo{background:#fef3c7;color:#92400e;text-align:center;padding:6px;font-size:12px;font-weight:600}
+.app{display:flex;min-height:calc(100vh - 29px)}
+aside{width:210px;background:var(--navy);color:#cbd5e1;padding:14px 10px;flex-shrink:0}
+aside h1{color:#fff;font-size:17px;margin:0 8px 2px}aside small{display:block;margin:0 8px 14px;font-size:11px;color:#7f9bb8}
+aside button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:9px 10px;border-radius:8px;font:inherit;cursor:pointer}
+aside button:hover{background:var(--navy2)}aside button.on{background:var(--teal);color:#fff}
+main{flex:1;padding:20px;min-width:0}
+h2{margin:0 0 14px;font-size:18px;color:var(--navy)}
+.grid{display:grid;gap:14px}.k4{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:1.6fr 1fr}
+@media(max-width:900px){.k4{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}aside{width:150px}}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 1px 2px #0001}
+.card h3{margin:0 0 10px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink2)}
+.big{font-size:22px;font-weight:700;color:var(--navy)}.sub{font-size:11px;color:var(--ink2)}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--ink2);font-weight:600;padding:6px 8px 6px 0}
+td{padding:7px 8px 7px 0;border-top:1px solid var(--line)}.num{text-align:right;font-variant-numeric:tabular-nums}
+button.b,select,input{font:inherit;border-radius:8px;border:1px solid var(--line);padding:7px 10px;background:#fff}
+button.b{cursor:pointer;background:#fff}button.p{background:var(--teal);border-color:var(--teal);color:#fff}button.d{background:var(--danger);border-color:var(--danger);color:#fff}
+button.b:disabled{opacity:.5;cursor:not-allowed}
+.tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11px;font-weight:700;background:#e2e8f0;color:#475569}
+.ok{background:var(--mint);color:#0b6b62}.bad{background:#fee2e2;color:var(--danger)}.wait{background:#fef3c7;color:var(--warn)}
+.bars{display:flex;align-items:flex-end;gap:4px;height:90px}.bars i{flex:1;background:var(--teal);opacity:.75;border-radius:3px 3px 0 0}
+.toast{position:fixed;right:16px;bottom:16px;background:var(--navy);color:#fff;padding:10px 14px;border-radius:10px;max-width:340px;box-shadow:0 6px 20px #0004}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.sp{flex:1}
+.prod{display:flex;justify-content:space-between;align-items:center;padding:9px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:#fff}
+.prod:hover{border-color:var(--teal)}.mut{color:var(--ink2)}
+.bn{font-family:"Noto Sans Bengali","Hind Siliguri",system-ui,sans-serif}
+</style>
+</head>
+<body>
+<div class="demo">DEMO — sample data only, kept in memory and reset on refresh. The real Singer Pro runs offline on Windows with a SQLite database.</div>
+<div class="app">
+<aside><h1>Singer Pro</h1><small>by PETRA Software Solutions</small><nav id="nav"></nav></aside>
+<main id="main"></main>
+</div>
+<div id="toast" class="toast" style="display:none"></div>
+<script>
+// ---------- money: integer paisa, lakh/crore grouping ----------
+const fmt=p=>{const n=p<0,a=Math.abs(p),w=String(Math.floor(a/100)),f=String(a%100).padStart(2,"0");
+  let g=w.length>3?w.slice(0,-3).replace(/\B(?=(\d{2})+(?!\d))/g,",")+","+w.slice(-3):w;return(n?"-":"")+"৳"+g+"."+f};
+const today=()=>new Date().toISOString().slice(0,10);
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
+
+// ---------- state ----------
+const S={page:"dash",cart:[],mode:"retail",
+ products:[
+  {id:1,name:"Singer Frost-Free Fridge 250L",sku:"FRG-250",cost:4000000,retail:5200000,wholesale:4800000,serial:true,stock:4,min:2,sold:0},
+  {id:2,name:"Singer LED TV 43\"",sku:"TV-43",cost:3000000,retail:4200000,wholesale:3900000,serial:true,stock:6,min:2,sold:0},
+  {id:3,name:"Singer Table Fan 16\"",sku:"FAN-16",cost:90000,retail:150000,wholesale:130000,serial:false,stock:40,min:10,sold:0},
+  {id:4,name:"Singer Rice Cooker 1.8L",sku:"RC-18",cost:180000,retail:290000,wholesale:250000,serial:false,stock:3,min:5,sold:0}],
+ sales:[],returns:[],agreements:[],cashIn:0,
+ days:[420000,880000,0,1310000,950000,1760000,640000,0,1180000,2050000,730000,1420000,990000,0].map((v,i)=>[addDays(today(),i-13),v])};
+let seq=1;
+const prodBy=id=>S.products.find(p=>p.id===id);
+S.agreements.push(mkAgr("Karim Uddin","FRG-250",5200000,1000000,4,addDays(today(),-45)));
+function mkAgr(cust,item,price,down,n,first){const principal=price-down,base=Math.floor(principal/n);
+ return{id:"INS-"+String(seq++).padStart(4,"0"),cust,item,price,down,principal,
+  sched:Array.from({length:n},(_,i)=>({due:addDays(first,30*i),amt:i===n-1?principal-base*(n-1):base,paid:i===0?base:0}))}}
+const owed=a=>a.sched.reduce((s,x)=>s+x.amt-x.paid,0);
+const overdue=a=>a.sched.filter(x=>x.due<today()&&x.paid<x.amt).reduce((s,x)=>s+x.amt-x.paid,0);
+
+// ---------- helpers ----------
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",3200)}
+const net=()=>S.sales.reduce((s,x)=>s+x.total,0)-S.returns.filter(r=>r.status==="done").reduce((s,r)=>s+r.value,0);
+const stockVal=()=>S.products.reduce((s,p)=>s+p.stock*p.cost,0);
+const low=()=>S.products.filter(p=>p.stock<=p.min);
+const price=p=>S.mode==="wholesale"?p.wholesale:p.retail;
+
+// ---------- pages ----------
+const pages={
+dash(){const days=S.days.slice(),t=net();days[13]=[today(),(days[13][1])+net()];const mx=Math.max(...days.map(d=>d[1]),1);
+ const od=S.agreements.reduce((s,a)=>s+overdue(a),0),rec=S.agreements.reduce((s,a)=>s+owed(a),0);
+ return`<h2>Dashboard</h2><div class="grid k4">
+ ${k("Sales today (net)",fmt(t),S.sales.length+" invoices")}${k("Cash received",fmt(S.cashIn),"this session")}
+ ${k("Stock value",fmt(stockVal()),low().length+" items low")}${k("Installments overdue",fmt(od),fmt(rec)+" outstanding",od>0)}</div>
+ <div class="grid two" style="margin-top:14px"><div class="card"><h3>Net sales, last 14 days</h3><div class="bars">${days.map(d=>`<i title="${d[0]}: ${fmt(d[1])}" style="height:${Math.max(3,d[1]/mx*100)}%"></i>`).join("")}</div></div>
+ <div class="card"><h3>Needs attention</h3><ul style="margin:0;padding-left:18px"><li>${S.returns.filter(r=>r.status==="wait").length} return(s) awaiting inspection</li>
+ <li>${low().length} product(s) at or below minimum</li><li>${S.agreements.filter(a=>overdue(a)>0).length} agreement(s) overdue</li></ul></div></div>
+ <p class="sub bn" style="margin-top:12px">বাংলা সমর্থিত — Bangla and English with bundled fonts in the real app.</p>`},
+pos(){const lines=S.cart.map((l,i)=>{const p=prodBy(l.id);return`<tr><td>${p.name}${p.serial?`<div class="sub">serial ${l.serial}</div>`:""}</td><td class="num">${l.qty}</td><td class="num">${fmt(price(p)*l.qty)}</td><td><button class="b" onclick="rm(${i})">×</button></td></tr>`}).join("");
+ const tot=S.cart.reduce((s,l)=>s+price(prodBy(l.id))*l.qty,0);
+ return`<h2>New Sale / POS</h2><div class="row"><select id="mode" onchange="S.mode=this.value;S.cart=[];go('pos')"><option value="retail"${S.mode==="retail"?" selected":""}>Retail</option><option value="wholesale"${S.mode==="wholesale"?" selected":""}>Wholesale</option><option value="installment"${S.mode==="installment"?" selected":""}>Installment</option></select></div>
+ <div class="grid two"><div class="card"><h3>Products</h3>${S.products.map(p=>`<div class="prod" onclick="add(${p.id})"><div><b>${p.name}</b><div class="sub">${p.sku} · stock ${p.stock}</div></div><div>${fmt(price(p))}</div></div>`).join("")}</div>
+ <div class="card"><h3>Cart</h3><table>${lines||'<tr><td class="mut">Click a product to add it</td></tr>'}</table>
+ <p class="big">${fmt(tot)}</p>
+ ${S.mode==="installment"?`<div class="row"><label>Down <input id="down" type="number" value="10000" style="width:90px"></label><label>Months <input id="n" type="number" value="4" min="1" max="24" style="width:60px"></label></div><p class="sub">Markup 0% (configurable). Total payable = principal + markup + fees, shown separately on the contract.</p>`:""}
+ <button class="b p" ${S.cart.length?"":"disabled"} onclick="checkout()">${S.mode==="retail"?"Take payment (cash)":S.mode==="wholesale"?"Complete on credit":"Create agreement"}</button></div></div>`},
+inv(){return`<h2>Inventory</h2><div class="card"><table><tr><th>Product</th><th>SKU</th><th class="num">Stock</th><th class="num">Avg cost</th><th class="num">Value</th><th></th></tr>
+ ${S.products.map(p=>`<tr><td>${p.name}</td><td>${p.sku}</td><td class="num">${p.stock}</td><td class="num">${fmt(p.cost)}</td><td class="num">${fmt(p.stock*p.cost)}</td><td>${p.stock<=p.min?'<span class="tag bad">low</span>':'<span class="tag ok">ok</span>'}</td></tr>`).join("")}
+ <tr><td colspan="4"><b>Total stock value</b></td><td class="num"><b>${fmt(stockVal())}</b></td><td></td></tr></table></div>`},
+ins(){return`<h2>Installments</h2>${S.agreements.map(a=>`<div class="card" style="margin-bottom:14px"><div class="row"><b>${a.id} · ${a.cust}</b><span class="mut">${a.item}</span><span class="sp"></span>
+ <span>Outstanding <b>${fmt(owed(a))}</b></span>${overdue(a)>0?`<span class="tag bad">overdue ${fmt(overdue(a))}</span>`:owed(a)===0?'<span class="tag ok">completed</span>':'<span class="tag ok">on track</span>'}</div>
+ <p class="sub">Cash price ${fmt(a.price)} · Down payment ${fmt(a.down)} · Principal ${fmt(a.principal)} · Markup ৳0.00 · Total payable ${fmt(a.principal)}</p>
+ <table><tr><th>#</th><th>Due</th><th class="num">Amount</th><th class="num">Paid</th><th>Status</th></tr>
+ ${a.sched.map((x,i)=>`<tr><td>${i+1}</td><td>${x.due}</td><td class="num">${fmt(x.amt)}</td><td class="num">${fmt(x.paid)}</td><td>${x.paid>=x.amt?'<span class="tag ok">paid</span>':x.due<today()?'<span class="tag bad">overdue</span>':x.paid>0?'<span class="tag wait">partial</span>':'<span class="tag">pending</span>'}</td></tr>`).join("")}</table>
+ <div class="row" style="margin-top:10px"><button class="b p" ${owed(a)?"":"disabled"} onclick="collect('${a.id}')">Collect next installment (oldest first)</button></div></div>`).join("")||'<div class="card">No agreements yet — create one from POS in Installment mode.</div>'}`},
+ret(){const sold=S.sales.flatMap(s=>s.items.map(i=>({...i,inv:s.no,sid:s.id}))).filter(i=>!i.returned);
+ return`<h2>Returns &amp; Warranty</h2><div class="card" style="margin-bottom:14px"><h3>Record a return (goods go to inspection first)</h3>
+ ${sold.length?`<div class="row"><select id="rsel">${sold.map((i,k)=>`<option value="${k}">${i.inv} · ${prodBy(i.id).name}${i.serial?" · "+i.serial:""}</option>`).join("")}</select><input id="rwhy" placeholder="Reason" value="Not cooling"><button class="b p" onclick="doReturn()">Record return</button></div>`:'<p class="mut">Make a retail sale in POS first.</p>'}</div>
+ <div class="card"><h3>Returns</h3><table><tr><th>No.</th><th>Item</th><th>Reason</th><th class="num">Value</th><th>Status</th><th></th></tr>
+ ${S.returns.map(r=>`<tr><td>${r.no}</td><td>${prodBy(r.pid).name}</td><td>${r.why}</td><td class="num">${fmt(r.value)}</td><td><span class="tag ${r.status==="done"?"ok":"wait"}">${r.status==="done"?"approved · "+r.outcome:"awaiting inspection"}</span></td>
+ <td>${r.status==="wait"?`<button class="b p" onclick="inspect('${r.no}','restock')">Restock + refund</button> <button class="b" onclick="inspect('${r.no}','damaged')">Damaged</button>`:""}</td></tr>`).join("")||'<tr><td class="mut" colspan="6">None</td></tr>'}</table>
+ <p class="sub">Returned goods cannot be sold or refunded until a manager approves the inspection outcome.</p></div>`},
+rep(){const m={};S.sales.forEach(s=>s.items.forEach(i=>{const p=prodBy(i.id),q=m[p.id]||(m[p.id]={p,q:0,rev:0,cost:0});const price=s.lineValue[i.k];q.q++;q.rev+=price;q.cost+=p.cost}));
+ const rows=Object.values(m);
+ return`<h2>Reports</h2><div class="card"><div class="row"><b>Sales by product</b><span class="sp"></span><button class="b" onclick="csv()">Export CSV</button><button class="b" onclick="window.print()">Print / PDF</button></div>
+ <table><tr><th>Product</th><th class="num">Qty</th><th class="num">Revenue</th><th class="num">Cost</th><th class="num">Margin</th></tr>
+ ${rows.map(r=>`<tr><td>${r.p.name}</td><td class="num">${r.q}</td><td class="num">${fmt(r.rev)}</td><td class="num">${fmt(r.cost)}</td><td class="num">${fmt(r.rev-r.cost)}</td></tr>`).join("")||'<tr><td class="mut" colspan="5">Make sales in POS to populate this report.</td></tr>'}</table></div>`}
+};
+function k(l,v,h,bad){return`<div class="card"><h3>${l}</h3><div class="big" style="${bad?"color:var(--danger)":""}">${v}</div><div class="sub">${h}</div></div>`}
+
+// ---------- actions ----------
+function add(id){const p=prodBy(id),inCart=S.cart.filter(l=>l.id===id).length;
+ if(p.stock<=inCart)return toast("Out of stock: "+p.name);
+ if(p.serial)S.cart.push({id,qty:1,serial:"SN"+(1000+p.sold+inCart+1)});
+ else{const l=S.cart.find(l=>l.id===id);l?l.qty++:S.cart.push({id,qty:1})}go("pos")}
+function rm(i){S.cart.splice(i,1);go("pos")}
+function checkout(){const total=S.cart.reduce((s,l)=>s+price(prodBy(l.id))*l.qty,0);
+ const items=[],lineValue={};S.cart.forEach(l=>{for(let q=0;q<l.qty;q++){const k=items.length;items.push({id:l.id,serial:l.serial,k});lineValue[k]=price(prodBy(l.id))}});
+ const id=Date.now(),no="INV-"+String(S.sales.length+1).padStart(6,"0");
+ if(S.mode==="installment"){const down=Math.round(+document.getElementById("down").value*100),n=Math.max(1,+document.getElementById("n").value|0);
+  if(down<0||down>=total)return toast("Down payment must be less than the total");
+  S.agreements.push(mkAgr(prompt("Customer name","Rahima Begum")||"Customer",prodBy(S.cart[0].id).name,total,down,n,addDays(today(),30)));S.cashIn+=down;
+  S.sales.push({id,no,total,items,lineValue});toast(no+": agreement created, down payment "+fmt(down)+" received")}
+ else{if(S.mode==="retail")S.cashIn+=total;S.sales.push({id,no,total,items,lineValue});toast(no+": "+fmt(total)+(S.mode==="retail"?" paid in full":" on credit"))}
+ S.cart.forEach(l=>{const p=prodBy(l.id);p.stock-=l.qty;p.sold+=l.qty});S.cart=[];go("pos")}
+function collect(id){const a=S.agreements.find(x=>x.id===id),r=a.sched.find(x=>x.paid<x.amt);if(!r)return;const due=r.amt-r.paid;r.paid=r.amt;S.cashIn+=due;toast("Collected "+fmt(due)+" — receipt issued");go("ins")}
+function doReturn(){const sold=S.sales.flatMap(s=>s.items.map(i=>({...i,inv:s.no,sid:s.id}))).filter(i=>!i.returned),it=sold[+document.getElementById("rsel").value];
+ const sale=S.sales.find(s=>s.id===it.sid),real=sale.items.find(x=>x.k===it.k);real.returned=true;
+ S.returns.push({no:"RET-"+String(S.returns.length+1).padStart(6,"0"),pid:it.id,why:document.getElementById("rwhy").value||"—",value:sale.lineValue[it.k],status:"wait",sale,k:it.k});
+ toast("Return recorded. Unit is held for inspection — not sellable, no refund yet.");go("ret")}
+function inspect(no,outcome){const r=S.returns.find(x=>x.no===no);r.status="done";r.outcome=outcome==="restock"?"back to stock":"damaged";
+ if(outcome==="restock"){prodBy(r.pid).stock++;S.cashIn-=r.value}
+ toast(outcome==="restock"?"Approved: restocked, "+fmt(r.value)+" refunded":"Approved: held as damaged");go("ret")}
+function csv(){const m={};S.sales.forEach(s=>s.items.forEach(i=>{const p=prodBy(i.id),q=m[p.id]||(m[p.id]=[p.name,0,0,0]);q[1]++;q[2]+=s.lineValue[i.k];q[3]+=p.cost}));
+ const t="﻿Product,Qty,Revenue,Cost\r\n"+Object.values(m).map(r=>`"${r[0]}",${r[1]},${(r[2]/100).toFixed(2)},${(r[3]/100).toFixed(2)}`).join("\r\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="sales_by_product.csv";a.click()}
+
+// ---------- shell ----------
+const NAV=[["dash","Dashboard"],["pos","New Sale / POS"],["inv","Inventory"],["ins","Installments"],["ret","Returns & Warranty"],["rep","Reports"]];
+function go(p){S.page=p;document.getElementById("nav").innerHTML=NAV.map(n=>`<button class="${n[0]===p?"on":""}" onclick="go('${n[0]}')">${n[1]}</button>`).join("");
+ document.getElementById("main").innerHTML=pages[p]()}
+go("dash");
+</script>
+</body>
+</html>

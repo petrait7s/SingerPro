@@ -28,12 +28,14 @@ pub(crate) struct Env {
     pub(crate) owner: Principal,
     pub(crate) fridge: String,
     pub(crate) fan: String,
+    pub(crate) paths: DataPaths,
     _dir: tempfile::TempDir,
 }
 
 pub(crate) async fn env() -> Env {
     let dir = tempfile::tempdir().unwrap();
-    let pool = db::open(&DataPaths::new(dir.path()).db).await.unwrap();
+    let paths = DataPaths::new(dir.path());
+    let pool = db::open(&paths.db).await.unwrap();
     let id = auth::setup_owner(&pool, "owner", "Owner", PW)
         .await
         .unwrap();
@@ -129,6 +131,7 @@ pub(crate) async fn env() -> Env {
         owner,
         fridge,
         fan,
+        paths,
         _dir: dir,
     }
 }

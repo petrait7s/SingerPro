@@ -30,7 +30,7 @@ fn find<'a>(r: &'a Report, label: &str) -> &'a Vec<Value> {
 }
 
 /// A shop with a bit of everything: retail, wholesale credit, an installment sale, a full return, an expense.
-async fn busy_shop() -> Env {
+pub(crate) async fn busy_shop() -> Env {
     let e = env().await;
     settings::update(
         &e.pool,
