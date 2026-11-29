@@ -411,7 +411,7 @@ const REPORTS = [
 const cols = (a: [string, string, string][]) =>
   a.map(([key, label, kind]) => ({ key, label, kind }));
 
-const H: Record<string, (a: Record<string, any>) => unknown> = {
+const H: Record<string, (a: Record<string, unknown>) => unknown> = {
   app_info: () => ({
     product: "Singer Pro",
     developer: "PETRA Software Solutions",
@@ -674,7 +674,7 @@ const H: Record<string, (a: Record<string, any>) => unknown> = {
   ],
   sales_list: () => ({ total: sales.length, rows: sales }),
   sale_get: (a) => {
-    const s = sales.find((x) => x.id === a.saleId) ?? sales[0];
+    const s = sales.find((x) => x.id === a.saleId) ?? sales[0]!;
     return {
       sale: s,
       subtotal: s.grand_total,
@@ -896,7 +896,7 @@ const H: Record<string, (a: Record<string, any>) => unknown> = {
   }),
   cash_sessions: () => [],
   cash_summary: () => ({
-    session: H.cash_current({}),
+    session: H.cash_current!({}),
     sales_by_mode: [["retail", 2, 5650000]],
     cash_sale_receipts: 5650000,
     cash_installment_receipts: 1125000,
@@ -974,7 +974,7 @@ const H: Record<string, (a: Record<string, any>) => unknown> = {
       };
     return {
       id,
-      title: String((REPORTS.find((r) => r.id === id) ?? REPORTS[0]).title),
+      title: String((REPORTS.find((r) => r.id === id) ?? REPORTS[0]!).title),
       period: `${D(-30)} to ${D(0)}`,
       columns: cols([
         ["date", "Date", "date"],
