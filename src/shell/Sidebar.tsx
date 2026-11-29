@@ -10,12 +10,14 @@ export function Sidebar({
   collapsed,
   onToggle,
   onAbout,
+  mobileOpen = false,
 }: {
   page: PageId;
   onPage: (p: PageId) => void;
   collapsed: boolean;
   onToggle: () => void;
   onAbout: () => void;
+  mobileOpen?: boolean;
 }) {
   const { can } = useAuth();
   const { t } = useI18n();
@@ -23,7 +25,7 @@ export function Sidebar({
   const groups = [...new Set(visible.map((n) => n.group))];
   return (
     <aside
-      className={`flex h-full shrink-0 flex-col bg-navy text-slate-300 transition-[width] duration-200 ${collapsed ? "w-[68px]" : "w-[236px]"}`}
+      className={`flex h-full shrink-0 flex-col bg-navy text-slate-300 transition-[width,transform] duration-200 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-[236px] ${mobileOpen ? "" : "max-md:-translate-x-full"} ${collapsed ? "w-[68px]" : "w-[236px]"}`}
     >
       <div className="flex h-14 items-center gap-2 border-b border-white/10 px-4">
         <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-(image:--gradient-liquid) font-bold text-white">

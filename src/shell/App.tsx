@@ -67,6 +67,7 @@ function Shell() {
   const [page, setPage] = useState<PageId>("dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [about, setAbout] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
 
   // Never render a page the user may not open (the backend enforces it regardless).
   const requested = NAV.find((n) => n.id === page)!;
@@ -77,14 +78,28 @@ function Shell() {
     <div className="flex h-full">
       <Sidebar
         page={page}
-        onPage={setPage}
+        onPage={(p) => {
+          setPage(p);
+          setNavOpen(false);
+        }}
+        mobileOpen={navOpen}
         collapsed={collapsed}
         onToggle={() => setCollapsed((c) => !c)}
         onAbout={() => setAbout(true)}
       />
+      {navOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-navy/50 md:hidden"
+          onClick={() => setNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar page={shown} />
-        <main className="flex-1 overflow-y-auto p-6" key={principal?.user_id}>
+        <Topbar page={shown} onMenu={() => setNavOpen(true)} />
+        <main
+          className="flex-1 overflow-x-hidden overflow-y-auto p-3 md:p-6"
+          key={principal?.user_id}
+        >
           {renderPage(shown)}
         </main>
       </div>

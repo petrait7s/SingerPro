@@ -108,3 +108,21 @@ th.num {
     font-size: 10px;
   }
 }
+
+/* Phone layout: grids stack, wide tables scroll sideways, dialogs fit the screen. */
+@media (max-width: 767px) {
+  main [class*="grid-cols-"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  main [data-testid="kpis"] [class*="grid-cols-"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  main table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  [role="dialog"] {
+    width: 94vw !important;
+  }
+}
