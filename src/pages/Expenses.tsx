@@ -511,6 +511,8 @@ function SummaryTable({ s }: { s: CashSummary }) {
     ["Cash refunds paid", -s.cash_refunds],
     ["Cash expenses paid", -s.cash_expenses],
     ["Cash paid to suppliers", -s.cash_supplier_payments],
+    ["Loan money received in cash", s.cash_loans_received],
+    ["Loan repayments in cash", -s.cash_loan_payments],
     ["Expected cash in drawer", s.expected_cash, true],
   ];
   return (

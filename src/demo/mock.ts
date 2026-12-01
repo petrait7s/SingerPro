@@ -1,8 +1,6 @@
 // Preview-only backend used by the single-file HTML preview. It is NOT part of the shipped app:
 // it is imported only when the build sets VITE_DEMO=1. All figures below are made-up sample data.
 import perms from "./perms.json";
-import { Banknote } from "lucide-react";
-import { NAV } from "../shell/nav";
 
 const D = (n: number) => {
   const d = new Date();
@@ -1075,8 +1073,103 @@ H.installment_collect = (a) => {
   return { receipt: "RCT-" + String(nextRct++).padStart(6, "0"), allocations: [], outstanding: ag.outstanding };
 };
 
+// ---- loans (preview: same maths as the Rust core) ----
+type LItem = { id: string; seq: number; due_date: string; principal: number; interest: number; paid_principal: number; paid_interest: number };
+type LPay = { id: string; receipt_no: string; kind: string; amount: number; principal_part: number; interest_part: number; method: string; paid_on: string; reference: string; note: string; reverses_id: string | null; alloc: [string, number, number][] };
+type LRec = { id: string; number: string; kind: "bank" | "personal"; lender: string; purpose: string; principal: number; rate_bp: number; repayment: "emi" | "flexible"; term_count: number | null; frequency: string | null; first_due_date: string | null; taken_on: string; status: "active" | "closed"; account_ref: string; lender_contact: string; notes: string; funding: string; received_method: string | null; processing_fee: number; closed_on: string | null; items: LItem[]; pays: LPay[] };
+const rdiv = (n: number, d: number) => Math.sign(n) * Math.floor((Math.abs(n) * 2 + d) / (d * 2));
+const den = (f: string | null) => (f === "weekly" ? 520000 : 120000);
+function emiOf(p: number, bp: number, f: string, n: number) {
+  const amort = (e: number) => { let b = p; for (let i = 0; i < n; i++) { b -= e - rdiv(b * bp, den(f)); if (b <= 0) return b; } return b; };
+  let lo = Math.ceil(p / n), hi = p + rdiv(p * bp * n, den(f)) + 1;
+  while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if (amort(mid) <= 0) hi = mid; else lo = mid + 1; }
+  return lo;
+}
+function schedOf(p: number, bp: number, f: string, n: number, first: string) {
+  const e = emiOf(p, bp, f, n); let b = p;
+  return Array.from({ length: n }, (_, i) => {
+    const interest = rdiv(b * bp, den(f)); const pr = i === n - 1 ? b : Math.min(Math.max(e - interest, 0), b); b -= pr;
+    const d = new Date(first + "T00:00:00Z");
+    if (f === "weekly") d.setUTCDate(d.getUTCDate() + 7 * i); else { const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + i); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); }
+    return { seq: i + 1, due_date: d.toISOString().slice(0, 10), principal: pr, interest };
+  });
+}
+let lseq = 1, lpseq = 1;
+const LOANS: LRec[] = [];
+function mkLoan(x: Omit<LRec, "id" | "number" | "items" | "pays" | "status" | "closed_on">, paidN = 0) {
+  const id = "ln" + lseq;
+  const rows = x.repayment === "emi" ? schedOf(x.principal, x.rate_bp, x.frequency!, x.term_count!, x.first_due_date!) : [];
+  const l: LRec = { ...x, id, number: "LN-" + String(lseq++).padStart(6, "0"), status: "active", closed_on: null, pays: [],
+    items: rows.map((r) => ({ ...r, id: id + "s" + r.seq, paid_principal: 0, paid_interest: 0 })) };
+  LOANS.push(l);
+  for (let i = 0; i < paidN; i++) loanPay(l, l.items[i]!.principal + l.items[i]!.interest, 0, "bank", l.items[i]!.due_date, "payment");
+  return l;
+}
+function loanPay(l: LRec, amount: number, interest: number, method: string, on: string, kind: string) {
+  const alloc: [string, number, number][] = []; let pr = 0, int = 0;
+  if (l.repayment === "emi") {
+    let left = amount;
+    for (const x of l.items) { if (!left) break; const i = Math.min(x.interest - x.paid_interest, left); left -= i; const p = Math.min(x.principal - x.paid_principal, left); left -= p; x.paid_interest += i; x.paid_principal += p; pr += p; int += i; alloc.push([x.id, p, i]); }
+  } else { int = interest; pr = amount - interest; }
+  const pay: LPay = { id: "lp" + lpseq, receipt_no: "LPY-" + String(lpseq++).padStart(6, "0"), kind, amount: pr + int, principal_part: pr, interest_part: int, method, paid_on: on, reference: "", note: "", reverses_id: null, alloc };
+  l.pays.push(pay);
+  return pay;
+}
+const lOut = (l: LRec) => l.principal - l.pays.reduce((s, p) => s + p.principal_part, 0);
+function lItems(l: LRec) {
+  const today = D(0);
+  return l.items.map((x) => { const rem = x.principal + x.interest - x.paid_principal - x.paid_interest; const od = l.status === "active" && rem > 0 && x.due_date < today;
+    return { ...x, remaining: Math.max(rem, 0), status: rem <= 0 ? "paid" : l.status === "closed" ? "waived" : od ? "overdue" : x.paid_principal + x.paid_interest > 0 ? "partial" : "pending", days_overdue: od ? Math.round((Date.parse(today) - Date.parse(x.due_date)) / 86400000) : 0 }; });
+}
+function lRow(l: LRec) {
+  const its = lItems(l); const next = l.status === "active" ? its.find((x) => x.remaining > 0) : undefined; const od = its.filter((x) => x.status === "overdue");
+  return { id: l.id, number: l.number, kind: l.kind, lender: l.lender, purpose: l.purpose, principal: l.principal, rate_bp: l.rate_bp, repayment: l.repayment, term_count: l.term_count, frequency: l.frequency, taken_on: l.taken_on, status: l.status,
+    principal_paid: l.principal - lOut(l), interest_paid: l.pays.reduce((s, p) => s + p.interest_part, 0), outstanding: lOut(l), installment: its[0] ? its[0].principal + its[0].interest : 0,
+    next_due_date: next?.due_date ?? null, next_due_amount: next?.remaining ?? 0, overdue_amount: od.reduce((s, x) => s + x.remaining, 0), overdue_count: od.length, paid_installments: its.filter((x) => x.status === "paid").length };
+}
+const addM = (n: number) => { const d = new Date(); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
+mkLoan({ kind: "bank", lender: "Sonali Bank PLC", purpose: "Working capital for festival stock", principal: 500000000, rate_bp: 1100, repayment: "emi", term_count: 24, frequency: "monthly", first_due_date: addM(-7), taken_on: addM(-8), account_ref: "WC-2291", lender_contact: "Zindabazar branch", notes: "", funding: "received", received_method: "bank", processing_fee: 2500000 }, 6);
+mkLoan({ kind: "bank", lender: "Islami Bank Bangladesh", purpose: "Showroom renovation", principal: 200000000, rate_bp: 1250, repayment: "emi", term_count: 12, frequency: "monthly", first_due_date: addM(-2), taken_on: addM(-3), account_ref: "IB-7781", lender_contact: "Amberkhana", notes: "", funding: "received", received_method: "bank", processing_fee: 0 }, 2);
+const hb = mkLoan({ kind: "personal", lender: "Mr. Habib (family loan)", purpose: "Short-term stock purchase", principal: 50000000, rate_bp: 0, repayment: "flexible", term_count: null, frequency: null, first_due_date: null, taken_on: addM(-2), account_ref: "", lender_contact: "01711000099", notes: "", funding: "received", received_method: "cash", processing_fee: 0 });
+loanPay(hb, 10000000, 0, "cash", addM(-1), "payment");
+const lBy = (id: unknown) => { const l = LOANS.find((x) => x.id === id); if (!l) throw { code: "not_found", message: "loan" }; return l; };
+H.loans_list = (a) => {
+  const f = (a.filter ?? {}) as { kind?: string | null; status?: string | null; search?: string | null };
+  const q = (f.search ?? "").toLowerCase();
+  const rows = LOANS.filter((l) => (!f.kind || l.kind === f.kind) && (!f.status || l.status === f.status) && (!q || (l.lender + l.number + l.purpose).toLowerCase().includes(q))).map(lRow);
+  const h = D(30);
+  return { rows, borrowed_total: rows.reduce((s, r) => s + r.principal, 0), outstanding_total: rows.reduce((s, r) => s + r.outstanding, 0), overdue_total: rows.reduce((s, r) => s + r.overdue_amount, 0), interest_paid_total: rows.reduce((s, r) => s + r.interest_paid, 0),
+    due_next_30_days: LOANS.filter((l) => rows.some((r) => r.id === l.id) && l.status === "active").flatMap(lItems).filter((x) => x.remaining > 0 && x.due_date <= h).reduce((s, x) => s + x.remaining, 0) };
+};
+H.loan_get = (a) => { const l = lBy(a.loanId); return { loan: lRow(l), lender_contact: l.lender_contact, account_ref: l.account_ref, notes: l.notes, funding: l.funding, received_method: l.received_method, processing_fee: l.processing_fee, first_due_date: l.first_due_date, closed_on: l.closed_on, total_interest_scheduled: l.items.reduce((s, x) => s + x.interest, 0), items: lItems(l),
+  payments: l.pays.map(({ alloc: _a, ...p }) => (void _a, { ...p, reversed: l.pays.some((r) => r.reverses_id === p.id) })) }; };
+H.loan_preview = (a) => { const x = a.loan as { principal: number; rate_bp: number; repayment: string; term_count: number; frequency: string; first_due_date: string };
+  if (!x.principal || x.principal <= 0) throw { code: "validation", message: "amount borrowed must be more than zero" };
+  const rows = x.repayment === "emi" ? schedOf(x.principal, x.rate_bp, x.frequency, x.term_count, x.first_due_date) : []; const ti = rows.reduce((s, r) => s + r.interest, 0);
+  return { installment: rows[0] ? rows[0].principal + rows[0].interest : 0, total_interest: ti, total_payable: x.principal + ti, rows }; };
+H.loan_create = (a) => { const x = a.loan as LRec; if (!x.lender?.trim()) throw { code: "validation", message: "lender is required" }; return mkLoan({ ...x, lender: x.lender.trim() }).id; };
+H.loan_repay = (a) => { const r = a.repay as { loan_id: string; amount: number; interest: number; method: string; paid_on: string }; const l = lBy(r.loan_id);
+  const p = loanPay(l, r.amount, r.interest, r.method, r.paid_on, "payment"); const closed = lOut(l) === 0 && lItems(l).every((x) => x.remaining === 0); if (closed) { l.status = "closed"; l.closed_on = r.paid_on; }
+  return { payment_id: p.id, receipt_no: p.receipt_no, principal: p.principal_part, interest: p.interest_part, outstanding: lOut(l), closed }; };
+H.loan_settle_quote = (a) => { const l = lBy(a.loanId); const t = D(0); let po = 0, idue = 0, iw = 0; for (const x of l.items) { po += x.principal - x.paid_principal; if (x.due_date <= t) idue += x.interest - x.paid_interest; else iw += x.interest - x.paid_interest; }
+  if (l.repayment !== "emi") po = lOut(l); return { principal_outstanding: po, interest_due: idue, interest_waived: iw, total: po + idue }; };
+H.loan_settle = (a) => { const s = a.settle as { loan_id: string; method: string; paid_on: string }; const l = lBy(s.loan_id); const q = H.loan_settle_quote!({ loanId: l.id }) as { principal_outstanding: number; interest_due: number };
+  const alloc: [string, number, number][] = l.items.map((x) => { const p = x.principal - x.paid_principal; const i = x.due_date <= D(0) ? x.interest - x.paid_interest : 0; x.paid_principal += p; x.paid_interest += i; return [x.id, p, i]; });
+  const p: LPay = { id: "lp" + lpseq, receipt_no: "LPY-" + String(lpseq++).padStart(6, "0"), kind: "settlement", amount: q.principal_outstanding + q.interest_due, principal_part: q.principal_outstanding, interest_part: q.interest_due, method: s.method, paid_on: s.paid_on, reference: "", note: "", reverses_id: null, alloc };
+  l.pays.push(p); l.status = "closed"; l.closed_on = s.paid_on; return { payment_id: p.id, receipt_no: p.receipt_no, principal: p.principal_part, interest: p.interest_part, outstanding: 0, closed: true }; };
+H.loan_payment_reverse = (a) => { const l = LOANS.find((x) => x.pays.some((p) => p.id === a.paymentId))!; const o = l.pays.find((p) => p.id === a.paymentId)!;
+  for (const [sid, p, i] of o.alloc) { const x = l.items.find((y) => y.id === sid)!; x.paid_principal -= p; x.paid_interest -= i; }
+  const r: LPay = { ...o, id: "lp" + lpseq, receipt_no: "LPY-" + String(lpseq++).padStart(6, "0"), amount: -o.amount, principal_part: -o.principal_part, interest_part: -o.interest_part, paid_on: D(0), note: String(a.reason), reverses_id: o.id, alloc: [] };
+  l.pays.push(r); l.status = "active"; l.closed_on = null; return r.receipt_no; };
+
+const baseDash = H.dashboard_get!;
+H.dashboard_get = (a) => {
+  const d = baseDash(a) as { money: Record<string, number> };
+  const rows = LOANS.filter((l) => l.status === "active").map(lRow);
+  return { ...d, money: { ...d.money, loans_outstanding: rows.reduce((s, r) => s + r.outstanding, 0), loan_overdue: rows.reduce((s, r) => s + r.overdue_amount, 0) } };
+};
+
 export function installDemoBackend() {
-  NAV.push({ id: "loans", label: "Loans", icon: Banknote, group: "Finance", phase: "P6", summary: "Bank and personal loans taken by the shop (preview).", anyOf: [] });
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
     invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
       if (cmd.startsWith("plugin:")) return null;

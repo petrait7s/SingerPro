@@ -7,4 +7,5 @@
 - [x] P4 Wholesale, installments
 - [x] P5 Returns, warranty, expenses, cash close
 - [x] P6 Reports, dashboard, printing, import
+- [x] Loans module (bank and personal loans)
 - [ ] P7 Hardening, release

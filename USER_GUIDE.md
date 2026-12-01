@@ -111,3 +111,21 @@ balance sheet) need the financial reports permission.
 **Importing products and customers.** _Settings → Import data_: save the template, fill it in with Excel, save as
 CSV and choose it. _Check file_ lists every problem by line number; only a file with no problems can be imported.
 Importing adds records and never changes existing ones.
+
+## Loans
+
+_Loans_ (under Finance) tracks money the shop has borrowed.
+
+**Recording a loan.** Press _New loan_, choose _Bank loan_ or _Personal loan_, and enter the lender, amount,
+yearly interest rate and date. For a bank loan choose the number of instalments, monthly or weekly, and the first
+due date: the summary on the right shows the EMI, total interest and the full schedule before you save. Choose
+_Money received now_ and where it arrived (bank, cash or mobile wallet), or _Existing loan_ for a loan you had
+before using Singer Pro. A processing fee is booked as an expense.
+
+**Repaying.** Open the loan and press _Record repayment_. For a bank loan the screen suggests the next instalment
+or everything overdue and shows how the payment will be split between interest and principal. For a personal loan,
+enter how much of the payment is interest. _Settle early_ shows the payoff amount (remaining principal plus
+interest already due; future interest is waived) and needs a note such as the bank's closure letter number.
+
+**Mistakes.** On the _Payments_ tab, _Reverse_ undoes a payment exactly with a reason. Loans and payments are never
+deleted.

@@ -3,6 +3,14 @@
 set -e
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
+# The preview signs in as an Owner holding every permission in the Rust catalogue.
+python3 - <<'PY'
+import re,json
+s=open("crates/core/src/authz.rs").read()
+a=s.index("CATALOGUE")
+perms=[{"key":k,"category":c,"description":d} for k,c,d in re.findall(r'\bp[0-9]?\(\s*"([a-z_.]+)",\s*"([^"]+)",\s*"([^"]+)"',s[a:],re.S)]
+open("src/demo/perms.json","w").write(json.dumps(perms,ensure_ascii=False))
+PY
 VITE_DEMO=1 npx vite build --outDir "$OUT" --emptyOutDir >/dev/null
 python3 - "$OUT" <<'PY'
 import re,base64,os,sys

@@ -201,6 +201,18 @@ function KpiTiles({ kpi }: { kpi: DashboardData }) {
             />
             <Tile label="Customers owe us" value={formatPaisa(kpi.money.receivables)} />
             <Tile label="We owe suppliers" value={formatPaisa(kpi.money.payables)} />
+            {kpi.money.loans_outstanding > 0 && (
+              <Tile
+                label="Loans outstanding"
+                value={formatPaisa(kpi.money.loans_outstanding)}
+                hint={
+                  kpi.money.loan_overdue > 0
+                    ? `${formatPaisa(kpi.money.loan_overdue)} overdue`
+                    : "No EMI overdue"
+                }
+                bad={kpi.money.loan_overdue > 0}
+              />
+            )}
           </>
         )}
         {kpi.stock && (

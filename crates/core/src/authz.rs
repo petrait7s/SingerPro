@@ -46,6 +46,11 @@ pub mod perm {
     pub const EXPENSES_CREATE: &str = "expenses.create";
     pub const EXPENSES_APPROVE: &str = "expenses.approve";
     pub const CASH_SESSION: &str = "cash.session";
+    pub const LOANS_VIEW: &str = "loans.view";
+    pub const LOANS_MANAGE: &str = "loans.manage";
+    pub const LOANS_REPAY: &str = "loans.repay";
+    pub const LOANS_SETTLE: &str = "loans.settle";
+    pub const LOANS_REVERSE: &str = "loans.reverse";
     pub const SALES_VIEW: &str = "sales.view";
     pub const REPORTS_OPERATIONAL: &str = "reports.operational";
     pub const REPORTS_FINANCIAL: &str = "reports.financial";
@@ -87,6 +92,15 @@ const fn p4(key: &'static str, category: &'static str, description: &'static str
         category,
         description,
         since: 4,
+    }
+}
+
+const fn p8(key: &'static str, category: &'static str, description: &'static str) -> PermDef {
+    PermDef {
+        key,
+        category,
+        description,
+        since: 8,
     }
 }
 
@@ -240,6 +254,15 @@ pub const CATALOGUE: &[PermDef] = &[
     p("reports.operational", "Reports", "Operational reports"),
     p("reports.financial", "Reports", "Financial reports"),
     p("cash.session", "Finance", "Open and close cash sessions"),
+    p8("loans.view", "Loans", "View loans taken by the shop"),
+    p8("loans.manage", "Loans", "Record new loans"),
+    p8("loans.repay", "Loans", "Record loan repayments"),
+    p8(
+        "loans.settle",
+        "Loans",
+        "Settle a loan early (waives future interest)",
+    ),
+    p8("loans.reverse", "Loans", "Reverse a loan repayment"),
 ];
 
 pub const OWNER_ROLE: &str = "Owner";
@@ -290,6 +313,8 @@ const ROLE_DEFAULTS: &[(&str, &str, &[&str])] = &[
             "customers.manage_pricing",
             "installments.set_markup",
             "warranty.manage",
+            "loans.view",
+            "loans.repay",
         ],
     ),
     (
@@ -344,6 +369,11 @@ const ROLE_DEFAULTS: &[(&str, &str, &[&str])] = &[
             "accounts.manage",
             "customers.collect_payment",
             "customers.reverse_payment",
+            "loans.view",
+            "loans.manage",
+            "loans.repay",
+            "loans.settle",
+            "loans.reverse",
         ],
     ),
     (

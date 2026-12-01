@@ -140,6 +140,20 @@ const DEFS: &[ReportDef] = &[
         financial: false,
     },
     ReportDef {
+        id: "loans_outstanding",
+        title: "Loans outstanding",
+        group: "Loans",
+        period: "none",
+        financial: true,
+    },
+    ReportDef {
+        id: "loan_repayments",
+        title: "Loan repayments",
+        group: "Loans",
+        period: "range",
+        financial: true,
+    },
+    ReportDef {
         id: "cashbook",
         title: "Cash and bank book",
         group: "Financial",
@@ -300,6 +314,8 @@ pub async fn run(pool: &SqlitePool, p: &Principal, id: &str, params: Params) -> 
         "installment_collections" => installment_collections(pool, &params).await?,
         "expenses_by_category" => expenses_by_category(pool, &params).await?,
         "cashbook" => cashbook(pool, &params).await?,
+        "loans_outstanding" => loans_outstanding(pool, p).await?,
+        "loan_repayments" => loan_repayments(pool, &params).await?,
         "profit_loss" => profit_loss(pool, &params).await?,
         "balance_sheet" => balance_sheet(pool, &params).await?,
         _ => return Err(CoreError::NotFound("report".into())),
@@ -977,6 +993,105 @@ async fn balance_sheet(pool: &SqlitePool, params: &Params) -> CoreResult<Report>
     ))
 }
 
+// ------------------------------------------------------------------ loans
+
+async fn loans_outstanding(pool: &SqlitePool, p: &Principal) -> CoreResult<Report> {
+    // Same figures as the Loans screen; the caller already holds reports.financial.
+    let mut viewer = p.clone();
+    viewer.permissions.insert(perm::LOANS_VIEW.to_string());
+    let page = crate::loans::list_loans(
+        pool,
+        &viewer,
+        crate::loans::LoanFilter {
+            status: Some("active".into()),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let rows = page
+        .rows
+        .into_iter()
+        .map(|l| {
+            vec![
+                json!(l.number),
+                json!(l.lender),
+                json!(if l.kind == "bank" { "Bank" } else { "Personal" }),
+                json!(l.taken_on),
+                json!(l.principal),
+                json!(l.principal_paid),
+                json!(l.interest_paid),
+                json!(l.outstanding),
+                json!(l.next_due_date.unwrap_or_default()),
+                json!(l.overdue_amount),
+            ]
+        })
+        .collect();
+    Ok(finish(
+        "loans_outstanding",
+        "",
+        format!("as of {}", time::today_dhaka()),
+        vec![
+            text("number", "Loan"),
+            text("lender", "Lender"),
+            text("kind", "Type"),
+            date("taken", "Taken on"),
+            money("principal", "Borrowed"),
+            money("repaid", "Principal repaid"),
+            money("interest", "Interest paid"),
+            money("outstanding", "Outstanding"),
+            date("next", "Next due"),
+            money("overdue", "Overdue"),
+        ],
+        rows,
+        true,
+    ))
+}
+
+async fn loan_repayments(pool: &SqlitePool, params: &Params) -> CoreResult<Report> {
+    let (from, to) = range(params)?;
+    type Row = (String, String, String, String, String, i64, i64, i64);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT p.paid_on, p.receipt_no, l.number, l.lender, p.method, p.principal_part, p.interest_part, p.amount
+         FROM loan_payments p JOIN loans l ON l.id = p.loan_id WHERE p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.receipt_no",
+    )
+    .bind(&from)
+    .bind(&to)
+    .fetch_all(pool)
+    .await?;
+    let rows = rows
+        .into_iter()
+        .map(|(d, r, n, le, m, pr, i, a)| {
+            vec![
+                json!(d),
+                json!(r),
+                json!(n),
+                json!(le),
+                json!(m),
+                json!(pr),
+                json!(i),
+                json!(a),
+            ]
+        })
+        .collect();
+    Ok(finish(
+        "loan_repayments",
+        "",
+        period_text(&from, &to),
+        vec![
+            date("date", "Date"),
+            text("receipt", "Receipt"),
+            text("loan", "Loan"),
+            text("lender", "Lender"),
+            text("method", "Method"),
+            money("principal", "Principal"),
+            money("interest", "Interest"),
+            money("amount", "Total (reversals negative)"),
+        ],
+        rows,
+        true,
+    ))
+}
+
 // ------------------------------------------------------------------ export
 
 /// Plain decimal taka with exactly two places, no grouping: 125000.50, -0.05.
@@ -1163,6 +1278,8 @@ pub struct MoneyKpi {
     pub receivables: i64,
     pub payables: i64,
     pub month_profit: i64,
+    pub loans_outstanding: i64,
+    pub loan_overdue: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -1183,6 +1300,16 @@ pub struct Pending {
     pub returns_awaiting_inspection: Option<i64>,
     pub expenses_awaiting_approval: Option<i64>,
     pub open_warranty_cases: Option<i64>,
+}
+
+async fn loan_overdue(pool: &SqlitePool) -> CoreResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(SUM(s.principal + s.interest - COALESCE((SELECT SUM(a.principal + a.interest) FROM loan_allocations a WHERE a.schedule_id = s.id), 0)), 0)
+         FROM loan_schedule s JOIN loans l ON l.id = s.loan_id WHERE l.status = 'active' AND s.due_date < ?",
+    )
+    .bind(time::today_dhaka().to_string())
+    .fetch_one(pool)
+    .await?)
 }
 
 pub async fn dashboard(pool: &SqlitePool, p: &Principal) -> CoreResult<Dashboard> {
@@ -1257,6 +1384,8 @@ pub async fn dashboard(pool: &SqlitePool, p: &Principal) -> CoreResult<Dashboard
             receivables: bal("'1100','1110'", true).await?,
             payables: bal("'2000'", false).await?,
             month_profit: profit,
+            loans_outstanding: bal("'2400','2410'", false).await?,
+            loan_overdue: loan_overdue(pool).await?,
         });
     }
     if op || p.has(perm::INVENTORY_VIEW) {

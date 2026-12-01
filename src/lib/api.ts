@@ -994,6 +994,8 @@ export interface CashSummary {
   cash_refunds: number;
   cash_expenses: number;
   cash_supplier_payments: number;
+  cash_loans_received: number;
+  cash_loan_payments: number;
   expected_cash: number;
   receipts_by_method: [string, number][];
   refunds_total: number;
@@ -1038,6 +1040,8 @@ export interface DashboardData {
     receivables: number;
     payables: number;
     month_profit: number;
+    loans_outstanding: number;
+    loan_overdue: number;
   } | null;
   stock: { value: number; low_items: number } | null;
   installments: { overdue_count: number; overdue_amount: number; due_this_week: number } | null;
@@ -1055,6 +1059,134 @@ export interface ImportReport {
   errors: { line: number; message: string }[];
   imported: boolean;
   created: number;
+}
+
+// ---- P8: loans taken by the shop
+export interface LoanIn {
+  kind: "bank" | "personal";
+  lender: string;
+  lender_contact: string;
+  account_ref: string;
+  purpose: string;
+  principal: number;
+  rate_bp: number;
+  repayment: "emi" | "flexible";
+  term_count: number | null;
+  frequency: "monthly" | "weekly" | null;
+  first_due_date: string | null;
+  taken_on: string;
+  funding: "received" | "opening";
+  received_method: "cash" | "bank" | "mobile_wallet" | null;
+  processing_fee: number;
+  notes: string;
+  client_key: string;
+}
+export interface LoanScheduleRow {
+  seq: number;
+  due_date: string;
+  principal: number;
+  interest: number;
+}
+export interface LoanPreview {
+  installment: number;
+  total_interest: number;
+  total_payable: number;
+  rows: LoanScheduleRow[];
+}
+export interface LoanRow {
+  id: string;
+  number: string;
+  kind: "bank" | "personal";
+  lender: string;
+  purpose: string;
+  principal: number;
+  rate_bp: number;
+  repayment: "emi" | "flexible";
+  term_count: number | null;
+  frequency: string | null;
+  taken_on: string;
+  status: "active" | "closed";
+  principal_paid: number;
+  interest_paid: number;
+  outstanding: number;
+  installment: number;
+  next_due_date: string | null;
+  next_due_amount: number;
+  overdue_amount: number;
+  overdue_count: number;
+  paid_installments: number;
+}
+export interface LoanPage {
+  rows: LoanRow[];
+  borrowed_total: number;
+  outstanding_total: number;
+  overdue_total: number;
+  interest_paid_total: number;
+  due_next_30_days: number;
+}
+export interface LoanItem {
+  id: string;
+  seq: number;
+  due_date: string;
+  principal: number;
+  interest: number;
+  paid_principal: number;
+  paid_interest: number;
+  remaining: number;
+  status: "paid" | "partial" | "pending" | "overdue" | "waived";
+  days_overdue: number;
+}
+export interface LoanPaymentRow {
+  id: string;
+  receipt_no: string;
+  kind: "payment" | "settlement";
+  amount: number;
+  principal_part: number;
+  interest_part: number;
+  method: string;
+  paid_on: string;
+  reference: string;
+  note: string;
+  reverses_id: string | null;
+  reversed: boolean;
+}
+export interface LoanDetail {
+  loan: LoanRow;
+  lender_contact: string;
+  account_ref: string;
+  notes: string;
+  funding: "received" | "opening";
+  received_method: string | null;
+  processing_fee: number;
+  first_due_date: string | null;
+  closed_on: string | null;
+  total_interest_scheduled: number;
+  items: LoanItem[];
+  payments: LoanPaymentRow[];
+}
+export interface LoanRepayIn {
+  loan_id: string;
+  amount: number;
+  interest: number;
+  method: string;
+  paid_on: string;
+  reference: string;
+  note: string;
+  client_key: string;
+}
+export interface LoanRepayResult {
+  payment_id: string;
+  receipt_no: string;
+  principal: number;
+  interest: number;
+  outstanding: number;
+  closed: boolean;
+}
+export interface LoanSettleQuote {
+  principal_outstanding: number;
+  interest_due: number;
+  interest_waived: number;
+  total: number;
 }
 
 export const api = {
@@ -1342,4 +1474,21 @@ export const api = {
     call<string>("import_template_save", { kind, destDir }),
   importRun: (kind: "products" | "customers", text: string, commit: boolean) =>
     call<ImportReport>("import_run", { kind, text, commit }),
+  loansList: (filter: { kind?: string | null; status?: string | null; search?: string | null }) =>
+    call<LoanPage>("loans_list", { filter }),
+  loanGet: (loanId: string) => call<LoanDetail>("loan_get", { loanId }),
+  loanPreview: (loan: LoanIn) => call<LoanPreview>("loan_preview", { loan }),
+  loanCreate: (loan: LoanIn) => call<string>("loan_create", { loan }),
+  loanRepay: (repay: LoanRepayIn) => call<LoanRepayResult>("loan_repay", { repay }),
+  loanSettleQuote: (loanId: string) => call<LoanSettleQuote>("loan_settle_quote", { loanId }),
+  loanSettle: (settle: {
+    loan_id: string;
+    method: string;
+    paid_on: string;
+    reference: string;
+    note: string;
+    client_key: string;
+  }) => call<LoanRepayResult>("loan_settle", { settle }),
+  loanPaymentReverse: (paymentId: string, reason: string) =>
+    call<string>("loan_payment_reverse", { paymentId, reason }),
 };

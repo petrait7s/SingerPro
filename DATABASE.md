@@ -68,3 +68,12 @@ Permissions catalogue (34 keys) lives in `crates/core/src/authz.rs` and is synch
 | `cash_sessions`                                   | Opening, expected, counted cash and variance; one open session at a time; locked once closed; cannot be deleted. |
 
 `ux_sale_items_serial` (unique) was replaced by a plain index so a returned unit can be sold again.
+
+## Loans (migration 0007)
+
+| Table                            | Purpose                                                                                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `loans`                          | One per borrowing: lender, kind (bank/personal), principal, annual rate, repayment (emi/flexible), term, funding (received/opening), fee, status. Terms are locked by trigger; rows cannot be deleted. |
+| `loan_schedule` (immutable)      | EMI instalments: due date, principal, interest.                                                                                                                                                        |
+| `loan_payments` (append-only)    | Repayments and settlements split into principal and interest; reversals are negative rows linked to the original.                                                                                      |
+| `loan_allocations` (append-only) | How each EMI payment was applied to instalments.                                                                                                                                                       |

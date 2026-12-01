@@ -75,6 +75,21 @@ line (line total + allocated landed costs - allocated discount), remainder on th
 Tax and discount are returned in the same proportion as the line, the remainder on the last returned unit, so
 partial returns add up to the invoice line to the paisa.
 
+## Loans taken by the shop
+
+| Event                               | Entry                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Loan received                       | Dr Cash / Bank / Wallet, Cr 2400 Bank Loans Payable or 2410 Personal Loans Payable               |
+| Loan that existed before Singer Pro | Dr 3000 Opening Balance Equity, Cr 2400 / 2410                                                   |
+| Processing fee                      | Dr 6930 Loan Processing Fees, Cr the receiving account                                           |
+| Repayment                           | Dr 2400 / 2410 (principal) and Dr 6940 Loan Interest Expense (interest), Cr Cash / Bank / Wallet |
+| Early settlement                    | As a repayment; interest of instalments not yet due is waived and never posted                   |
+| Reversal                            | Exact opposite entry; the original stays                                                         |
+
+Interest is recognised when paid. EMI instalments are applied to the oldest unpaid instalment, interest first.
+Reconciliation checks that loans outstanding equal accounts 2400 and 2410 and that each schedule's principal equals
+the amount borrowed.
+
 ## Tax
 
 Disabled by default (0%). When enabled: exclusive (tax added) or inclusive (tax extracted) per setting; rounding is

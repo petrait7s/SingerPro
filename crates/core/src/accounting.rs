@@ -23,6 +23,8 @@ pub mod code {
     pub const ACCRUED_LANDED: &str = "2150";
     pub const TAX_PAYABLE: &str = "2200";
     pub const CUSTOMER_ADVANCES: &str = "2300";
+    pub const BANK_LOANS: &str = "2400";
+    pub const PERSONAL_LOANS: &str = "2410";
     pub const OPENING_EQUITY: &str = "3000";
     pub const OWNER_CAPITAL: &str = "3100";
     pub const SALES: &str = "4000";
@@ -34,6 +36,8 @@ pub mod code {
     pub const PURCHASE_VARIANCE: &str = "5110";
     pub const MISC_EXPENSE: &str = "6900";
     pub const CASH_OVER_SHORT: &str = "6910";
+    pub const LOAN_FEES: &str = "6930";
+    pub const LOAN_INTEREST: &str = "6940";
 }
 
 /// (code, name, type, normal side)
@@ -65,6 +69,8 @@ pub const CHART: &[(&str, &str, &str, &str)] = &[
         "liability",
         "credit",
     ),
+    ("2400", "Bank Loans Payable", "liability", "credit"),
+    ("2410", "Personal Loans Payable", "liability", "credit"),
     ("3000", "Opening Balance Equity", "equity", "credit"),
     ("3100", "Owner's Capital", "equity", "credit"),
     ("4000", "Sales Revenue", "income", "credit"),
@@ -89,6 +95,8 @@ pub const CHART: &[(&str, &str, &str, &str)] = &[
     ("6070", "Bank Charges", "expense", "debit"),
     ("6900", "Miscellaneous Expense", "expense", "debit"),
     ("6910", "Cash Over/Short", "expense", "debit"),
+    ("6930", "Loan Processing Fees", "expense", "debit"),
+    ("6940", "Loan Interest Expense", "expense", "debit"),
 ];
 
 pub async fn sync_accounts(pool: &SqlitePool) -> CoreResult<()> {
@@ -505,6 +513,7 @@ pub async fn ensure_posted(pool: &SqlitePool) -> CoreResult<u64> {
     n += crate::returns::ensure_posted(pool).await?;
     n += crate::expenses::ensure_posted(pool).await?;
     n += crate::cash::ensure_posted(pool).await?;
+    n += crate::loans::ensure_posted(pool).await?;
     Ok(n)
 }
 
@@ -1100,12 +1109,37 @@ pub async fn reconcile(pool: &SqlitePool, p: &Principal) -> CoreResult<Vec<Misma
             actual: transit,
         });
     }
+    for (kind, account) in [
+        ("bank", code::BANK_LOANS),
+        ("personal", code::PERSONAL_LOANS),
+    ] {
+        let expected = crate::loans::outstanding_principal(pool, kind).await?;
+        let actual = bal(account).await?;
+        if expected != actual {
+            out.push(Mismatch {
+                check: "loans_vs_payable".into(),
+                detail: format!("{kind} loans outstanding vs account {account}"),
+                expected,
+                actual,
+            });
+        }
+    }
+    for (number, expected, actual) in crate::loans::schedule_mismatches(pool).await? {
+        out.push(Mismatch {
+            check: "loan_schedule_total".into(),
+            detail: number,
+            expected,
+            actual,
+        });
+    }
     let unposted: i64 = sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM purchases WHERE confirmed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'purchase:' || purchases.id || ':confirm'))
               + (SELECT COUNT(*) FROM purchase_receipts WHERE NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'receipt:' || purchase_receipts.id))
               + (SELECT COUNT(*) FROM supplier_payments WHERE NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'supplier_payment:' || supplier_payments.id))
               + (SELECT COUNT(*) FROM sales WHERE NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'sale:' || sales.id))
-              + (SELECT COUNT(*) FROM sale_payments WHERE NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'sale_payment:' || sale_payments.id))",
+              + (SELECT COUNT(*) FROM sale_payments WHERE NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'sale_payment:' || sale_payments.id))
+              + (SELECT COUNT(*) FROM loans WHERE NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'loan:' || loans.id))
+              + (SELECT COUNT(*) FROM loan_payments WHERE NOT EXISTS (SELECT 1 FROM journal_entries WHERE posting_key = 'loan_payment:' || loan_payments.id))",
     )
     .fetch_one(pool)
     .await?;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Loans module
+
+- Bank loans with a reducing-balance EMI schedule and personal loans with flexible repayment; opening loans for borrowings that existed before Singer Pro.
+- Repayments applied oldest instalment first (interest, then principal), early settlement with waiver of interest not yet due, exact reversal.
+- Journals to Bank/Personal Loans Payable, Loan Interest Expense and Loan Processing Fees; reconciliation, cash session, dashboard and two new reports (Loans outstanding, Loan repayments).
+- New Loans screen: summary tiles, filters, repayment progress, side panel with schedule, payments and details, live EMI calculator.
+- Migration 0007. 7 new Rust tests (151 total) and 5 new UI tests (94 total).
+
 ## Unreleased — P6 dashboard, reports, exports, import
 
 - Dashboard figures from real records: sales, cash and bank, receivables, payables, profit, stock value, low stock, overdue installments, approval queues, 14-day sales chart.

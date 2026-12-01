@@ -14,7 +14,7 @@ import { InstallmentsPage } from "../pages/Installments";
 import { ReturnsPage } from "../pages/Returns";
 import { ExpensesPage } from "../pages/Expenses";
 import { ReportsPage } from "../pages/Reports";
-import { LoansPage } from "../demo/Loans";
+import { LoansPage } from "../pages/Loans";
 import { ForcedChangeScreen, LoginScreen, SetupScreen } from "../pages/AuthScreens";
 import { AboutDialog } from "./AboutDialog";
 import { NAV, type PageId } from "./nav";
@@ -59,7 +59,7 @@ function renderPage(id: PageId) {
     case "reports":
       return <ReportsPage />;
     case "loans":
-      return import.meta.env.VITE_DEMO ? <LoansPage /> : <Dashboard />;
+      return <LoansPage />;
     default:
       return <Dashboard />;
   }

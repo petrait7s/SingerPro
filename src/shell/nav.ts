@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarClock,
   Landmark,
+  HandCoins,
   LayoutDashboard,
   Package,
   Receipt,
@@ -167,6 +168,15 @@ export const NAV: NavItem[] = [
     phase: "P3",
     summary: "Chart of accounts, journals, cashbook, trial balance.",
     anyOf: ["accounts.view"],
+  },
+  {
+    id: "loans",
+    label: "Loans",
+    icon: HandCoins,
+    group: "Finance",
+    phase: "P6",
+    summary: "Bank and personal loans taken by the shop, EMI schedules and repayments.",
+    anyOf: ["loans.view"],
   },
   {
     id: "reports",

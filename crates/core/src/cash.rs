@@ -178,6 +178,10 @@ pub struct Summary {
     pub cash_refunds: i64,
     pub cash_expenses: i64,
     pub cash_supplier_payments: i64,
+    /// Loan money received in cash (net of processing fee paid from it).
+    pub cash_loans_received: i64,
+    /// Loan repayments paid in cash (reversals net off).
+    pub cash_loan_payments: i64,
     pub expected_cash: i64,
     pub receipts_by_method: Vec<(String, i64)>,
     pub refunds_total: i64,
@@ -208,10 +212,14 @@ async fn compute(conn: &mut SqliteConnection, s: &SessionRow) -> CoreResult<Summ
     let receipts_by_method: Vec<(String, i64)> = sqlx::query_as("SELECT method, SUM(amount) FROM (SELECT method, amount, created_at FROM sale_payments UNION ALL SELECT method, amount, created_at FROM installment_collections WHERE kind = 'payment') WHERE created_at >= ?1 AND created_at <= ?2 GROUP BY method ORDER BY method").bind(&from).bind(&to).fetch_all(&mut *conn).await?;
     let refunds_total = one(conn, "SELECT COALESCE(SUM(amount), 0) FROM sale_refunds WHERE created_at >= ?1 AND created_at <= ?2", &from, &to).await?;
     let expenses_total = one(conn, "SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE status IN ('approved', 'voided') AND decided_at >= ?1 AND decided_at <= ?2", &from, &to).await? - one(conn, "SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE status = 'voided' AND voided_at >= ?1 AND voided_at <= ?2", &from, &to).await?;
-    let expected_cash = s.opening_cash + cash_sale_receipts + cash_installment_receipts
-        - cash_refunds
-        - cash_expenses
-        - cash_supplier_payments;
+    let (cash_loans_received, cash_loan_payments) =
+        crate::loans::cash_between(conn, &from, &to).await?;
+    let expected_cash =
+        s.opening_cash + cash_sale_receipts + cash_installment_receipts + cash_loans_received
+            - cash_refunds
+            - cash_expenses
+            - cash_supplier_payments
+            - cash_loan_payments;
     Ok(Summary {
         session: s.clone(),
         sales_by_mode,
@@ -220,6 +228,8 @@ async fn compute(conn: &mut SqliteConnection, s: &SessionRow) -> CoreResult<Summ
         cash_refunds,
         cash_expenses,
         cash_supplier_payments,
+        cash_loans_received,
+        cash_loan_payments,
         expected_cash,
         receipts_by_method,
         refunds_total,

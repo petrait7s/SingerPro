@@ -1490,3 +1490,62 @@ pub async fn import_run(
     let p = state.principal().await?;
     import::import_csv(&state.pool, &p, &kind, &text, commit).await
 }
+
+// ---- P8: loans taken by the shop
+
+use singerpro_core::loans::{
+    self, LoanDetail, LoanFilter, LoanIn, LoanPage, LoanPreview, RepayIn, RepayResult,
+    SettleIn as LoanSettleIn, SettleQuote as LoanSettleQuote,
+};
+
+#[tauri::command]
+pub async fn loans_list(state: State<'_, AppState>, filter: LoanFilter) -> R<LoanPage> {
+    let p = state.principal().await?;
+    loans::list_loans(&state.pool, &p, filter).await
+}
+
+#[tauri::command]
+pub async fn loan_get(state: State<'_, AppState>, loan_id: String) -> R<LoanDetail> {
+    let p = state.principal().await?;
+    loans::get_loan(&state.pool, &p, id(&loan_id)?).await
+}
+
+#[tauri::command]
+pub async fn loan_preview(state: State<'_, AppState>, loan: LoanIn) -> R<LoanPreview> {
+    let p = state.principal().await?;
+    loans::preview(&p, &loan)
+}
+
+#[tauri::command]
+pub async fn loan_create(state: State<'_, AppState>, loan: LoanIn) -> R<String> {
+    let p = state.principal().await?;
+    Ok(loans::create_loan(&state.pool, &p, loan).await?.to_string())
+}
+
+#[tauri::command]
+pub async fn loan_repay(state: State<'_, AppState>, repay: RepayIn) -> R<RepayResult> {
+    let p = state.principal().await?;
+    loans::repay(&state.pool, &p, repay).await
+}
+
+#[tauri::command]
+pub async fn loan_settle_quote(state: State<'_, AppState>, loan_id: String) -> R<LoanSettleQuote> {
+    let p = state.principal().await?;
+    loans::settle_quote(&state.pool, &p, id(&loan_id)?).await
+}
+
+#[tauri::command]
+pub async fn loan_settle(state: State<'_, AppState>, settle: LoanSettleIn) -> R<RepayResult> {
+    let p = state.principal().await?;
+    loans::settle(&state.pool, &p, settle).await
+}
+
+#[tauri::command]
+pub async fn loan_payment_reverse(
+    state: State<'_, AppState>,
+    payment_id: String,
+    reason: String,
+) -> R<String> {
+    let p = state.principal().await?;
+    loans::reverse_payment(&state.pool, &p, id(&payment_id)?, &reason).await
+}

@@ -111,14 +111,16 @@ th.num {
 
 /* Phone layout: grids stack, wide tables scroll sideways, dialogs fit the screen. */
 @media (max-width: 767px) {
-  main [class*="grid-cols-"] {
+  main [class*="grid-cols-"],
+  [role="dialog"] [class*="grid-cols-"] {
     grid-template-columns: minmax(0, 1fr) !important;
   }
   main [data-testid="kpis"] [class*="grid-cols-"],
   main [data-testid="loan-kpis"] {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
-  main table {
+  main table,
+  [role="dialog"] table {
     display: block;
     overflow-x: auto;
     white-space: nowrap;
@@ -126,4 +128,51 @@ th.num {
   [role="dialog"] {
     width: 94vw !important;
   }
+  aside[role="dialog"] {
+    width: 100vw !important;
+  }
+  main td,
+  main th,
+  [role="dialog"] td,
+  [role="dialog"] th {
+    padding-right: 12px;
+  }
+}
+
+/* Motion: quick, subtle, and switched off by prefers-reduced-motion above. */
+@keyframes sp-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sp-slide-in {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+@keyframes sp-pop-in {
+  from {
+    transform: translateY(6px) scale(0.985);
+    opacity: 0;
+  }
+}
+.sp-fade {
+  animation: sp-fade-in 140ms ease-out;
+}
+.sp-slide {
+  animation: sp-slide-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+div[role="dialog"][aria-modal="true"] {
+  animation: sp-pop-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+button:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+::selection {
+  background: rgb(20 184 166 / 0.25);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(100 116 139 / 0.35) transparent;
 }

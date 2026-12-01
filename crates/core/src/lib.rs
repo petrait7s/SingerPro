@@ -15,6 +15,7 @@ pub mod ids;
 pub mod import;
 pub mod installments;
 pub mod inventory;
+pub mod loans;
 pub mod money;
 pub mod pricing;
 pub mod purchases;
@@ -30,6 +31,8 @@ pub mod time;
 pub mod users;
 pub mod warranty;
 
+#[cfg(test)]
+mod loans_tests;
 #[cfg(test)]
 mod p1_tests;
 #[cfg(test)]
